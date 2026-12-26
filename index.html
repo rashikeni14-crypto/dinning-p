@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dining Philosophers Simulator | Operating Systems OSSP</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+            <circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="2" opacity="0.35"/>
+            <circle cx="16" cy="4.5" r="2.6" fill="var(--state-eating)"/>
+            <circle cx="27" cy="12.5" r="2.6" fill="var(--state-thinking)"/>
+            <circle cx="22.8" cy="25.2" r="2.6" fill="var(--state-hungry)"/>
+            <circle cx="9.2" cy="25.2" r="2.6" fill="var(--state-thinking)"/>
+            <circle cx="5" cy="12.5" r="2.6" fill="var(--state-eating)"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Dining Philosophers Simulator</h1>
+          <p class="brand-subtitle">Operating Systems &middot; OSSP Synchronization Lab</p>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="Primary sections">
+        <a href="#simulator">Simulator</a>
+        <a href="#chart-heading">Analytics</a>
+        <a href="#state-table-heading">State Table</a>
+        <a href="#log-heading">Event Log</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="themeToggleBtn" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">
+          <span id="themeIcon" aria-hidden="true">☀️</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Deadlock Alert Banner -->
+    <div id="deadlockBanner" class="alert-banner" role="alert" hidden>
+      <div class="alert-content">
+        <span class="alert-dot" aria-hidden="true"></span>
+        <div>
+          <strong>Deadlock Detected!</strong>
+          <span id="deadlockMessage">Every philosopher is holding one fork and waiting in a circular chain for the other.</span>
+        </div>
+      </div>
+      <div class="alert-actions">
+        <button id="switchSafeBtn" class="btn btn-sm btn-primary" type="button">Switch to Resource Hierarchy</button>
+        <button id="bannerResetBtn" class="btn btn-sm btn-ghost" type="button">Reset</button>
+      </div>
+    </div>
+
+    <!-- KPI Metrics Strip -->
+    <section class="metrics-grid" aria-label="Live simulation metrics">
+      <article class="metric-card">
+        <span class="metric-label">Simulation Time</span>
+        <strong id="metricTime" class="metric-value">0.0s</strong>
+        <span id="metricTicks" class="metric-sub">0 ticks</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">Total Meals Eaten</span>
+        <strong id="metricMeals" class="metric-value">0</strong>
+        <span id="metricThroughput" class="metric-sub">0.00 meals / 10s</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">System Status</span>
+        <strong id="metricStatus" class="metric-value status-safe">Ready</strong>
+        <span id="metricEatingNow" class="metric-sub">0 eating now</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">Fairness Index</span>
+        <strong id="metricFairness" class="metric-value">1.00</strong>
+        <span class="metric-sub">Jain&rsquo;s fairness (0&ndash;1)</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">Avg Wait Time</span>
+        <strong id="metricAvgWait" class="metric-value">0.0t</strong>
+        <span id="metricMaxWait" class="metric-sub">Max wait: 0t</span>
+      </article>
+    </section>
+
+    <!-- Main Simulator Workspace -->
+    <section id="simulator" class="simulator-layout">
+      <!-- Round Table Panel -->
+      <div class="card table-card">
+        <div class="card-header">
+          <div>
+            <h2>Circular Table &amp; Resource Graph</h2>
+            <p class="card-desc">Click any philosopher to inspect state, forks held, and waiting status.</p>
+          </div>
+          <div class="legend" aria-label="State legend">
+            <span class="legend-item"><i class="dot thinking"></i>Thinking</span>
+            <span class="legend-item"><i class="dot hungry"></i>Hungry</span>
+            <span class="legend-item"><i class="dot eating"></i>Eating</span>
+            <span class="legend-item"><i class="dot deadlocked"></i>Deadlocked</span>
+          </div>
+        </div>
+
+        <div class="table-viewport">
+          <svg id="tableSvg" viewBox="0 0 600 600" role="img" aria-label="Dining philosophers circular table simulation"></svg>
+        </div>
+
+        <div id="inspectorBar" class="inspector-bar">
+          <span class="inspector-pill">Selected: <strong id="inspName">P0</strong></span>
+          <span>State: <strong id="inspState">Thinking</strong></span>
+          <span>Left Fork: <strong id="inspLeft">Free</strong></span>
+          <span>Right Fork: <strong id="inspRight">Free</strong></span>
+          <span>Meals: <strong id="inspMeals">0</strong></span>
+          <span>Wait: <strong id="inspWait">0t</strong></span>
+        </div>
+      </div>
+
+      <!-- Controls Panel -->
+      <aside class="card controls-card" aria-label="Simulation controls">
+        <div class="card-header">
+          <h2>Controls</h2>
+          <span id="runBadge" class="badge badge-idle">Paused</span>
+        </div>
+
+        <div class="button-group">
+          <button id="playPauseBtn" class="btn btn-primary" type="button">Play</button>
+          <button id="stepBtn" class="btn btn-secondary" type="button">Step</button>
+          <button id="resetBtn" class="btn btn-ghost" type="button">Reset</button>
+        </div>
+
+        <button id="forceDeadlockBtn" class="btn btn-danger-outline btn-full" type="button">
+          Demonstrate Circular Deadlock
+        </button>
+
+        <div class="control-block">
+          <label for="algorithmSelect">Synchronization Strategy</label>
+          <select id="algorithmSelect" class="select-input">
+            <option value="naive">Naive Mutex (Deadlock Prone)</option>
+            <option value="hierarchy" selected>Resource Hierarchy (Dijkstra Ordering)</option>
+            <option value="arbitrator">Waiter / Arbitrator (Max N&minus;1)</option>
+            <option value="chandy">Chandy&ndash;Misra (Clean / Dirty Tokens)</option>
+          </select>
+        </div>
+
+        <div class="control-block">
+          <div class="slider-header">
+            <label for="countRange">Philosophers (N)</label>
+            <span id="countValue" class="mono-val">5</span>
+          </div>
+          <input id="countRange" type="range" min="3" max="10" step="1" value="5" />
+        </div>
+
+        <div class="control-block">
+          <div class="slider-header">
+            <label for="speedRange">Simulation Speed</label>
+            <span id="speedValue" class="mono-val">1.0&times;</span>
+          </div>
+          <input id="speedRange" type="range" min="0.5" max="4" step="0.5" value="1" />
+        </div>
+
+        <div class="control-block">
+          <div class="slider-header">
+            <label for="thinkRange">Avg Think Duration</label>
+            <span id="thinkValue" class="mono-val">4 ticks</span>
+          </div>
+          <input id="thinkRange" type="range" min="1" max="12" step="1" value="4" />
+        </div>
+
+        <div class="control-block">
+          <div class="slider-header">
+            <label for="eatRange">Avg Eat Duration</label>
+            <span id="eatValue" class="mono-val">4 ticks</span>
+          </div>
+          <input id="eatRange" type="range" min="1" max="12" step="1" value="4" />
+        </div>
+
+        <!-- Strategy Explanation & Coffman Conditions -->
+        <div class="strategy-box">
+          <h3 id="strategyTitle">Resource Hierarchy (Dijkstra Ordering)</h3>
+          <p id="strategyDesc">Every philosopher acquires the lower-indexed fork before the higher-indexed fork, breaking circular wait.</p>
+          <div class="coffman-grid" aria-label="Coffman deadlock conditions">
+            <span id="condMutual" class="cond-chip active">Mutual Exclusion</span>
+            <span id="condHold" class="cond-chip active">Hold &amp; Wait</span>
+            <span id="condPreempt" class="cond-chip active">No Preemption</span>
+            <span id="condCircular" class="cond-chip prevented">Circular Wait: Prevented</span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Analytics / Charts Section (#chart-heading) -->
+    <section class="charts-section" aria-labelledby="chart-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="chart-heading">Performance &amp; Fairness Analytics</h2>
+          <p class="card-desc">Real-time charts tracking meal distribution, time spent per state, and system throughput.</p>
+        </div>
+        <button id="exportCsvBtn" class="btn btn-secondary btn-sm" type="button">Export CSV</button>
+      </div>
+
+      <div class="charts-grid">
+        <article class="card chart-card">
+          <div class="chart-card-head">
+            <h3>Meals Eaten per Philosopher</h3>
+            <span class="chart-note">Dashed line = mean</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="mealsChart" width="520" height="250"></canvas>
+          </div>
+        </article>
+
+        <article class="card chart-card">
+          <div class="chart-card-head">
+            <h3>State Time Breakdown (%)</h3>
+            <span class="chart-note">Think / Hungry / Eat / Deadlock</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="statesChart" width="520" height="250"></canvas>
+          </div>
+        </article>
+
+        <article class="card chart-card chart-wide">
+          <div class="chart-card-head">
+            <h3>Throughput &amp; Average Wait Over Time</h3>
+            <span class="chart-note">Green = meals/10s &middot; Amber = avg wait (ticks)</span>
+          </div>
+          <div class="canvas-wrap canvas-wrap-wide">
+            <canvas id="timelineChart" width="1080" height="220"></canvas>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Philosopher State Table & Event Log -->
+    <section class="bottom-grid">
+      <div class="card table-list-card">
+        <div class="card-header">
+          <h2 id="state-table-heading">Philosopher State Table</h2>
+          <span class="chart-note">Live mutex &amp; starvation view</span>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>State</th>
+                <th>Left Fork</th>
+                <th>Right Fork</th>
+                <th>Meals</th>
+                <th>Wait (cur / max)</th>
+                <th>Risk</th>
+              </tr>
+            </thead>
+            <tbody id="stateTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card log-card">
+        <div class="card-header">
+          <h2 id="log-heading">Event Log</h2>
+          <div class="log-controls">
+            <select id="logFilter" class="select-input select-sm" aria-label="Filter log events">
+              <option value="all">All Events</option>
+              <option value="eat">Eating</option>
+              <option value="wait">Waiting / Hungry</option>
+              <option value="fork">Fork Ops</option>
+              <option value="system">System / Deadlock</option>
+            </select>
+            <button id="clearLogBtn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+          </div>
+        </div>
+        <div id="eventLog" class="log-list" role="log" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Dining Philosophers Simulator &middot; Operating Systems (OSSP) Interactive Visualization &middot; Runs 100% locally in your browser.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
